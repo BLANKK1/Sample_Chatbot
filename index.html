@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>IAT Networks – Chatbot</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'DM Sans', sans-serif; }
+
+    #chat-toggle {
+      position: fixed; bottom: 28px; right: 28px;
+      width: 60px; height: 60px; border-radius: 50%;
+      background: #1a3c6e; border: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 20px rgba(26,60,110,0.4);
+      z-index: 9999; transition: transform 0.2s, box-shadow 0.2s;
+    }
+    #chat-toggle:hover { transform: scale(1.08); }
+    #chat-toggle .icon-chat { display: block; }
+    #chat-toggle .icon-close { display: none; }
+    #chat-toggle.open .icon-chat { display: none; }
+    #chat-toggle.open .icon-close { display: block; }
+    #notif-badge {
+      position: absolute; top: 2px; right: 2px;
+      width: 14px; height: 14px; background: #ef4444;
+      border-radius: 50%; border: 2px solid #fff; display: none;
+    }
+
+    #chat-window {
+      position: fixed; bottom: 100px; right: 28px;
+      width: 370px; max-height: 590px;
+      border-radius: 20px; background: #fff;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.18);
+      display: flex; flex-direction: column; overflow: hidden;
+      z-index: 9998; opacity: 0;
+      transform: translateY(16px) scale(0.97);
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    #chat-window.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: all; }
+
+    #chat-header {
+      background: linear-gradient(135deg, #1a3c6e 0%, #2557a7 100%);
+      padding: 16px 18px; display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+    }
+    .hdr-avatar {
+      width: 42px; height: 42px; border-radius: 50%;
+      background: rgba(255,255,255,0.15);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; flex-shrink: 0;
+    }
+    .hdr-name { color: #fff; font-size: 15px; font-weight: 600; }
+    .hdr-status { color: rgba(255,255,255,0.75); font-size: 12px; display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+    .hdr-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.5;} }
+
+    #messages {
+      flex: 1; overflow-y: auto; padding: 16px;
+      display: flex; flex-direction: column; gap: 4px;
+      background: #f7f9fc; scroll-behavior: smooth;
+    }
+    #messages::-webkit-scrollbar { width: 4px; }
+    #messages::-webkit-scrollbar-thumb { background: #c9d5e8; border-radius: 4px; }
+
+    .msg-row { display: flex; gap: 8px; margin-top: 8px; }
+    .msg-row.user { flex-direction: row-reverse; }
+    .msg-avatar-sm {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: #1a3c6e; color: #fff;
+      font-size: 11px; font-weight: 600;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 2px;
+    }
+    .msg-row.user .msg-avatar-sm { background: #64748b; }
+    .msg-content { display: flex; flex-direction: column; max-width: 80%; }
+    .sender-label { font-size: 11px; color: #94a3b8; margin-bottom: 3px; }
+    .msg-row.user .sender-label { text-align: right; }
+    .bubble { padding: 10px 14px; border-radius: 16px; font-size: 13.5px; line-height: 1.6; color: #1e293b; }
+    .bot-bubble { background: #fff; border: 1px solid #e2e8f0; border-bottom-left-radius: 4px; }
+    .user-bubble { background: #1a3c6e; color: #fff; border-bottom-right-radius: 4px; }
+    .msg-time { font-size: 10px; color: #94a3b8; margin-top: 3px; }
+    .msg-row.user .msg-time { text-align: right; }
+
+    .typing-bubble {
+      display: flex; gap: 4px; align-items: center;
+      padding: 12px 16px; background: #fff; border: 1px solid #e2e8f0;
+      border-radius: 16px; border-bottom-left-radius: 4px; width: fit-content;
+    }
+    .typing-bubble span {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #1a3c6e; opacity: 0.35; animation: tdot 1.3s infinite;
+    }
+    .typing-bubble span:nth-child(2) { animation-delay: 0.18s; }
+    .typing-bubble span:nth-child(3) { animation-delay: 0.36s; }
+    @keyframes tdot { 0%,100%{opacity:0.35;transform:translateY(0);} 50%{opacity:1;transform:translateY(-3px);} }
+
+    #quick-replies {
+      padding: 8px 14px 10px; display: flex; gap: 6px; flex-wrap: wrap;
+      background: #fff; border-top: 1px solid #f1f5f9;
+    }
+    .qbtn {
+      font-size: 11.5px; padding: 5px 12px; border-radius: 20px;
+      border: 1px solid #1a3c6e; color: #1a3c6e; background: transparent;
+      cursor: pointer; font-family: 'DM Sans', sans-serif;
+      transition: all 0.15s; white-space: nowrap;
+    }
+    .qbtn:hover { background: #1a3c6e; color: #fff; }
+
+    #input-area {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 14px; background: #fff; border-top: 1px solid #f1f5f9;
+    }
+    #user-input {
+      flex: 1; border: 1px solid #e2e8f0; border-radius: 22px;
+      padding: 9px 16px; font-size: 13.5px; font-family: 'DM Sans', sans-serif;
+      background: #f7f9fc; color: #1e293b; outline: none; transition: border-color 0.2s;
+    }
+    #user-input:focus { border-color: #1a3c6e; background: #fff; }
+    #user-input::placeholder { color: #94a3b8; }
+    #send-btn {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: #1a3c6e; border: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; transition: opacity 0.15s, transform 0.15s;
+    }
+    #send-btn:hover { opacity: 0.85; transform: scale(1.05); }
+    #chat-footer {
+      text-align: center; font-size: 10px; color: #94a3b8;
+      padding: 6px; background: #fff; border-top: 1px solid #f1f5f9;
+    }
+
+    @media (max-width: 420px) {
+      #chat-window { width: calc(100vw - 20px); right: 10px; bottom: 90px; }
+      #chat-toggle { right: 16px; bottom: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Toggle Button -->
+<button id="chat-toggle" onclick="toggleChat()">
+  <span id="notif-badge"></span>
+  <span class="icon-chat">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+    </svg>
+  </span>
+  <span class="icon-close">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round">
+      <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+    </svg>
+  </span>
+</button>
+
+<!-- Chat Window -->
+<div id="chat-window">
+  <div id="chat-header">
+    <div class="hdr-avatar"></div>
+    <div>
+      <div class="hdr-name">IAT Assistant</div>
+      <div class="hdr-status"><span class="hdr-dot"></span> Online IAT Networks Support</div>
+    </div>
+  </div>
+
+  <div id="messages"></div>
+
+  <div id="quick-replies">
+    <button class="qbtn" onclick="sendQuick('What services do you offer?')">Our Services</button>
+    <button class="qbtn" onclick="sendQuick('How do I apply for a job?')">Apply for Job</button>
+    <button class="qbtn" onclick="sendQuick('What is BPO?')">BPO Solutions</button>
+    <button class="qbtn" onclick="sendQuick('How to contact IAT Networks?')">Contact Us</button>
+    <button class="qbtn" onclick="sendQuick('Where are you located?')">Location</button>
+    <button class="qbtn" onclick="sendQuick('Who are your clients?')">Our Clients</button>
+  </div>
+
+  <div id="input-area">
+    <input id="user-input" type="text" placeholder="Type your message..." maxlength="300"/>
+    <button id="send-btn" onclick="handleSend()">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="22 2 15 22 11 13 2 9 22 2" fill="#fff"/>
+      </svg>
+    </button>
+  </div>
+
+  <div id="chat-footer">© 2026 IAT Networks · iatnetworks.com</div>
+</div>
+
+<script>
+
+//  KNOWLEDGE BASE — All info extracted from iatnetworks.com
+const KB = [
+
+  // ── Greetings ──
+  {
+    keywords: ['hello','hi','hey','good morning','good afternoon','good evening','howdy','greetings','sup','what\'s up'],
+    response: `👋 Hello! Welcome to <b>IAT Networks</b>!<br><br>I'm your virtual assistant. I can help you with information about our services, careers, contact details, and more.<br><br>What would you like to know?`
+  },
+
+  // ── About IAT Networks ──
+  {
+    keywords: ['who are you','about iat','about you','what is iat','what is iat networks','tell me about','company','iat networks','overview','introduction','background'],
+    response: ` <b>About IAT Networks</b><br><br>IAT Networks is one of the <b>best consulting services in Vellore, Tamil Nadu</b>.<br><br>We provide comprehensive <b>BPO solutions, IT services, and workforce solutions globally</b>. We specialise in delivering reliable and scalable hiring solutions tailored to the evolving needs of businesses across industries.<br><br>Our focus: Quality over quantity, transparency, and client satisfaction.`
+  },
+
+  // ── Services (general) ──
+  {
+    keywords: ['services','what do you do','what do you offer','offerings','solutions','help with','capabilities','what can you do','provide'],
+    response: `🛠️ <b>Our Services</b><br><br>IAT Networks offers the following services:<br><br>1 <b>BPO & Customer Support</b>  Back-office processes, customer support & admin tasks<br>2 <b>Digital Marketing</b> - Brand growth online through creativity & analytics<br>3 <b>Recruitment</b> - Connecting businesses with the right talent<br>4 <b>Permanent Staffing</b> - Full-time, long-term employee placement<br>5 <b>Recruitment Process Outsourcing (RPO)</b> -We manage your full hiring process<br><br>Want to know more about any specific service?`
+  },
+
+  // ── BPO ──
+  {
+    keywords: ['bpo','business process','customer support','customer service','back office','back-office','admin tasks','administrative','outsource','outsourcing'],
+    response: ` <b>BPO & Customer Support</b><br><br>At IAT Networks, we provide <b>comprehensive BPO solutions</b> tailored to your business needs. We are the <b>best BPO company in Vellore</b>.<br><br>Our skilled professionals manage:<br>• Back-office processes<br>• Customer support operations<br>• Administrative tasks<br><br>All delivered with <b>precision and efficiency</b>.<br><br> Interested? Contact us at <b>hr@iatnetworks.com</b> or call <b>+91 7358834638</b>.`
+  },
+
+  // ── Digital Marketing ──
+  {
+    keywords: ['digital marketing','marketing','seo','social media','online marketing','brand','promote','advertising','ads','campaigns','digital','grow online','website traffic'],
+    response: ` <b>Digital Marketing</b><br><br>IAT Networks delivers <b>end-to-end digital marketing solutions</b> designed to elevate your brand and grow your business online. We are the <b>best digital marketing company in Vellore</b>.<br><br>Our strategies combine:<br>• Creativity & content creation<br>• Analytics & data-driven decisions<br>• Latest technology<br><br>We reach your target audience effectively across all platforms.<br><br> Get in touch: <b>hr@iatnetworks.com</b> | <b>+91 7358834638</b>`
+  },
+
+  // ── Recruitment ──
+  {
+    keywords: ['recruitment','recruit','hiring','hire','talent','find candidates','staffing','workforce','manpower','headhunting','talent acquisition'],
+    response: ` <b>Recruitment Services</b><br><br>IAT Networks provides <b>reliable and efficient recruitment solutions</b> in Vellore, helping businesses find the right talent quickly.<br><br>We offer:<br>• <b>Permanent Staffing</b> - Full-time, long-term placements<br>• <b>RPO (Recruitment Process Outsourcing)</b> - We handle your entire hiring process<br><br>We connect organisations with skilled professionals who contribute to growth, productivity and long-term success.<br><br> Partner with us: <b>hr@iatnetworks.com</b>`
+  },
+
+  // ── Permanent Staffing ──
+  {
+    keywords: ['permanent','permanent staffing','full time','full-time','long term','direct hire','employee','employment'],
+    response: ` <b>Permanent Staffing</b><br><br>Permanent staffing means hiring an employee for a <b>full-time, long-term position</b> in your company.<br><br>The employee becomes a <b>direct employee of the company</b> and receives:<br>• Regular salary<br>• Bonuses<br>• Leave benefits<br>• Other company benefits<br><br>IAT Networks helps you find the right permanent hire quickly and effectively.<br><br> Contact us: <b>hr@iatnetworks.com</b> | <b>+91 7358834638</b>`
+  },
+
+  // ── RPO ──
+  {
+    keywords: ['rpo','recruitment process outsourcing','outsource hiring','outsource recruitment','hiring partner','recruitment partner'],
+    response: `<b>Recruitment Process Outsourcing (RPO)</b><br><br>RPO is a hiring model where an organisation <b>transfers all or part of its recruitment activities</b> to IAT Networks as a specialised external partner.<br><br>Benefits:<br>• Reduces hiring costs<br>• Faster time-to-hire<br>• Access to a wider talent pool<br>• Scalable recruitment support<br><br>We manage your hiring - so you can focus on your core business.<br><br> Learn more: <b>hr@iatnetworks.com</b> | <b>+91 7358834638</b>`
+  },
+
+  // ── Apply for Job / Send Resume ──
+  {
+    keywords: ['apply','job','career','vacancy','opening','resume','cv','send resume','work with you','join','opportunity','position','hire me','looking for job'],
+    response: ` <b>Job Opportunities at IAT Networks</b><br><br>We're always looking for talented individuals to join our growing team!<br><br>To apply, please <b>send your resume to:</b><br>📧 <b>hr@iatnetworks.com</b><br><br>You can also reach our HR team directly:<br>📞 <b>+91 7358834638</b><br><br>We'll review your profile and get back to you as soon as possible. Good luck! 🌟`
+  },
+
+  // ── Contact ──
+  {
+    keywords: ['contact','reach','call','phone','email','get in touch','talk to','speak to','connect','helpline','support','enquiry','inquiry','reach out'],
+    response: ` <b>Contact IAT Networks</b><br><br>We'd love to hear from you! Get in touch through any of the following:<br><br>📧 <b>Email:</b> hr@iatnetworks.com<br>📞 <b>Phone:</b> +91 7358834638<br>🌐 <b>Website:</b> iatnetworks.com<br><br>You can also fill out our contact form at:<br>🔗 iatnetworks.com/contact-2/<br><br>Our team is ready to assist you anytime!`
+  },
+
+  // ── Location ──
+  {
+    keywords: ['location','where','address','vellore','tamilnadu','tamil nadu','office','headquarters','based','city','state','india'],
+    response: ` <b>Our Location</b><br><br>IAT Networks is based in <b>Vellore, Tamil Nadu, India</b>.<br><br>We are recognised as the <b>best consulting service in Vellore</b>.<br><br>While our headquarters is in Vellore, we serve clients and provide workforce solutions <b>globally</b>.<br><br>📞 <b>+91 7358834638</b><br>📧 <b>hr@iatnetworks.com</b>`
+  },
+
+  // ── Clients ──
+  {
+    keywords: ['clients','customers','partners','who do you work with','companies','clientele','portfolio','who have you worked'],
+    response: ` <b>Our Clients</b><br><br>IAT Networks proudly serves businesses across industries. Some of our valued clients include:<br><br>• <b>EOS Globe</b><br>• <b>Marketsof1</b><br>• And several other organisations across sectors<br><br>We deliver reliable talent and business solutions to all our partners, building long-term professional relationships based on trust and results.`
+  },
+
+  // ── Why Choose Us ──
+  {
+    keywords: ['why','choose','why iat','why you','benefits','advantage','better','best','unique','different','trust','reliable','experienced'],
+    response: ` <b>Why Choose IAT Networks?</b><br><br>Here's what makes us stand out:<br><br>- <b>Experienced & Trusted</b> - Proven track record in consulting<br> -<b>Cost Effective</b> - Maximum value for your investment<br>- <b>Trained Professionals</b> - Skilled team ready to deliver<br>- <b>Reliable Service</b> - Consistent, dependable results<br> -<b>Quality over Quantity</b> - We focus on the right fit, not just numbers<br> <b>Transparent Process</b> - Clear communication at every step<br> <b>Client Satisfaction First</b> - Your success is our success`
+  },
+
+  // ── Partnerships / Collaborate ──
+  {
+    keywords: ['partner','partnership','collaborate','tie up','business together','associate','affiliate','work together','vendor'],
+    response: ` <b>Partner with IAT Networks</b><br><br>We're always open to building strong business partnerships! Whether you're looking to:<br><br>• Outsource your BPO operations<br>• Partner for recruitment needs<br>• Grow your brand through digital marketing<br><br>We'd love to connect and explore how we can work together.<br><br> <b>hr@iatnetworks.com</b><br> <b>+91 7358834638</b>`
+  },
+
+  // ── IT Services ──
+  {
+    keywords: ['it services','it','technology','tech','software','hardware','network','infrastructure'],
+    response: ` <b>IT Services</b><br><br>IAT Networks provides comprehensive <b>IT services</b> as part of our global workforce and consulting solutions.<br><br>We support businesses with technology-driven solutions to improve efficiency and productivity.<br><br> For more details, reach us at:<br> <b>hr@iatnetworks.com</b><br> <b>+91 7358834638</b><br> <b>iatnetworks.com</b>`
+  },
+
+  // ── Pricing / Cost ──
+  {
+    keywords: ['price','pricing','cost','how much','fees','charges','rate','package','plan','affordable','quote'],
+    response: ` <b>Pricing & Packages</b><br><br>Our pricing is tailored based on your specific business requirements and scope of work. We are known for being <b>cost-effective</b> without compromising on quality.<br><br>To get a <b>custom quote</b> for your needs, please reach out to our team:<br><br> <b>hr@iatnetworks.com</b><br> <b>+91 7358834638</b><br><br>We'll be happy to discuss a package that suits your budget!`
+  },
+
+  // ── Website ──
+  {
+    keywords: ['website','web','link','url','portal','online'],
+    response: ` <b>IAT Networks Website</b><br><br>Visit our official website for more information:<br><br>🔗 <b>https://iatnetworks.com</b><br><br>You can explore our services, learn more about us, and get in touch directly through the site!`
+  },
+
+  // ── Thanks ──
+  {
+    keywords: ['thank','thanks','thank you','thankyou','appreciate','helpful','great','awesome','good','nice','excellent'],
+    response: ` You're welcome! It was a pleasure helping you.<br><br>If you have any more questions, feel free to ask anytime. Have a great day!`
+  },
+
+  // ── Bye ──
+  {
+    keywords: ['bye','goodbye','see you','take care','cya','later','quit','exit'],
+    response: ` Goodbye! Thank you for reaching out to <b>IAT Networks</b>.<br><br>Feel free to come back anytime. Have a wonderful day! 😊`
+  }
+];
+
+// ══════════════════════════════════════════════════════
+//  FALLBACK - shown when no keyword matches
+// ══════════════════════════════════════════════════════
+const FALLBACK = ` I'm sorry, I didn't quite understand that.<br><br>You can ask me about:<br>• Our <b>services</b> (BPO, Recruitment, Digital Marketing)<br>• <b>Job applications</b> & careers<br>• <b>Contact</b> details<br>• <b>Location</b> & about us<br><br>Or reach us directly:<br> <b>hr@iatnetworks.com</b><br> <b>+91 7358834638</b>`;
+
+// ══════════════════════════════════════════════════════
+//  MATCHING ENGINE
+// ══════════════════════════════════════════════════════
+function getResponse(input) {
+  const text = input.toLowerCase().trim();
+
+  for (const entry of KB) {
+    for (const kw of entry.keywords) {
+      if (text.includes(kw)) {
+        return entry.response;
+      }
+    }
+  }
+  return FALLBACK;
+}
+
+// ══════════════════════════════════════════════════════
+//  UI LOGIC
+// ══════════════════════════════════════════════════════
+let chatOpen = false;
+
+function toggleChat() {
+  chatOpen = !chatOpen;
+  document.getElementById('chat-window').classList.toggle('open', chatOpen);
+  document.getElementById('chat-toggle').classList.toggle('open', chatOpen);
+  document.getElementById('notif-badge').style.display = 'none';
+  const msgs = document.getElementById('messages');
+  if (chatOpen && msgs.children.length === 0) {
+    appendBot(`👋 Hello! Welcome to <b>IAT Networks</b> - Best Consulting Services in Vellore.<br><br>I can help you with our services, careers, contact info, and more.<br><br>What would you like to know? 😊`);
+  }
+  if (chatOpen) setTimeout(() => document.getElementById('user-input').focus(), 300);
+}
+
+function getTime() {
+  return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function appendBot(html) {
+  const msgs = document.getElementById('messages');
+  const row = document.createElement('div');
+  row.className = 'msg-row';
+  row.innerHTML = `
+    <div class="msg-avatar-sm">IA</div>
+    <div class="msg-content">
+      <div class="sender-label">IAT Assistant</div>
+      <div class="bubble bot-bubble">${html}</div>
+      <div class="msg-time">${getTime()}</div>
+    </div>`;
+  msgs.appendChild(row);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function appendUser(text) {
+  const msgs = document.getElementById('messages');
+  const row = document.createElement('div');
+  row.className = 'msg-row user';
+  row.innerHTML = `
+    <div class="msg-avatar-sm">You</div>
+    <div class="msg-content">
+      <div class="sender-label">You</div>
+      <div class="bubble user-bubble">${text}</div>
+      <div class="msg-time">${getTime()}</div>
+    </div>`;
+  msgs.appendChild(row);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function showTyping() {
+  const msgs = document.getElementById('messages');
+  const row = document.createElement('div');
+  row.id = 'typing-row';
+  row.className = 'msg-row';
+  row.innerHTML = `
+    <div class="msg-avatar-sm">IA</div>
+    <div class="msg-content">
+      <div class="sender-label">IAT Assistant</div>
+      <div class="typing-bubble"><span></span><span></span><span></span></div>
+    </div>`;
+  msgs.appendChild(row);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function removeTyping() {
+  const el = document.getElementById('typing-row');
+  if (el) el.remove();
+}
+
+function handleSend() {
+  const inp = document.getElementById('user-input');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  appendUser(text);
+  showTyping();
+  // Slight delay to mimic natural response
+  setTimeout(() => {
+    removeTyping();
+    appendBot(getResponse(text));
+  }, 600);
+}
+
+function sendQuick(text) {
+  if (!chatOpen) toggleChat();
+  setTimeout(() => {
+    appendUser(text);
+    showTyping();
+    setTimeout(() => {
+      removeTyping();
+      appendBot(getResponse(text));
+    }, 600);
+  }, chatOpen ? 0 : 400);
+}
+
+document.getElementById('user-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); handleSend(); }
+});
+
+setTimeout(() => {
+  if (!chatOpen) document.getElementById('notif-badge').style.display = 'block';
+}, 2000);
+</script>
+
+</body>
+</html>
